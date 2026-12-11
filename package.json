@@ -1,0 +1,18 @@
+{
+  "name": "waechter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Täglicher Prüflauf von außen für Leons Seiten und die Seiten seiner Kunden",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "pruefen": "node pruefen.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "browser": "playwright install chromium"
+  },
+  "dependencies": {
+    "playwright": "1.66.0"
+  }
+}

@@ -1,0 +1,89 @@
+# Wächter: jeden Morgen alle Seiten aus seiten.json von außen prüfen. Nichts wird abgeschickt oder gebucht.
+# Zeitplan in UTC: 05:10 UTC = 06:10 Uhr im Winter, 07:10 Uhr im Sommer. GitHub startet geplante Läufe oft einige Minuten später.
+# Bei einem roten Lauf: Mail von GitHub an den, der den Zeitplan zuletzt geändert hat (Leon), und ein Issue mit dem Bericht.
+name: Wächter
+
+on:
+  schedule:
+    - cron: "10 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: waechter
+  cancel-in-progress: false
+
+jobs:
+  pruefen:
+    name: Seiten prüfen
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Pakete
+        run: npm ci
+
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Sicherungen prüfen (nie absenden)
+        run: npm test
+
+      - name: Seiten prüfen
+        # Adressen, die nicht im öffentlichen Repo stehen („geheim:NAME“ in seiten.json), kommen aus Secrets.
+        env:
+          CUTZUU_VORSCHAU: ${{ secrets.CUTZUU_VORSCHAU }}
+        run: node pruefen.mjs
+
+      - name: Bildschirmfotos der Fehler
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bilder
+          path: ergebnis/bilder/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Bericht aufheben
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bericht
+          path: |
+            ergebnis/bericht.md
+            ergebnis/ergebnis.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # Zweiter Meldeweg neben der Mail von GitHub: ein offenes Issue „Wächter: Fehler“, je roter Lauf ein Kommentar.
+      # Wird der Lauf wieder grün, schließt er das Issue.
+      - name: Fehler als Issue melden
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create waechter --color B60205 --description "Meldung des täglichen Prüflaufs" --force >/dev/null
+          { echo "Lauf: $LAUF"; echo; cat ergebnis/bericht.md 2>/dev/null || echo "Kein Bericht, der Lauf brach vorher ab. Einzelheiten im Lauf."; } > meldung.md
+          nr=$(gh issue list --label waechter --state open --json number -q '.[0].number')
+          if [ -n "$nr" ]; then gh issue comment "$nr" --body-file meldung.md
+          else gh issue create --title "Wächter: Fehler auf einer Seite" --label waechter --body-file meldung.md; fi
+
+      - name: Issue schließen, wenn wieder grün
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for nr in $(gh issue list --label waechter --state open --json number -q '.[].number' 2>/dev/null); do
+            gh issue close "$nr" --comment "Wieder alles grün: $LAUF"
+          done

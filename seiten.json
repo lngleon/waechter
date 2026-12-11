@@ -1,0 +1,110 @@
+{
+  "einstellungen": {
+    "zertifikatMindestTage": 14,
+    "ladezeitWarnungMs": 5000,
+    "zeitlimitMs": 30000,
+    "versuche": 2
+  },
+  "seiten": [
+    {
+      "name": "Leon Lang Digital",
+      "url": "https://leonlangdigital.de",
+      "text": "Webseiten, die dir Kunden bringen",
+      "unterseiten": [
+        { "name": "Impressum", "pfad": "/impressum", "text": "Verantwortlich für den Inhalt" },
+        { "name": "Datenschutz", "pfad": "/datenschutz", "text": "Das Wichtigste zuerst" }
+      ],
+      "formulare": [
+        {
+          "name": "Kontaktformular",
+          "pfad": "/",
+          "schritte": [
+            { "scrolle": "#kontakt form" },
+            { "klick": "Zum normalen Formular" }
+          ],
+          "felder": ["Name", "E-Mail", "Nachricht"],
+          "knopf": "Projekt anfragen"
+        }
+      ]
+    },
+    {
+      "name": "Blumen Lang",
+      "url": "https://www.blumen-lang.de",
+      "text": "Von unseren 27 Hektar direkt in Ihren Laden",
+      "unterseiten": [
+        { "name": "Kontakt", "pfad": "/kontakt", "text": "Öffnungszeiten" },
+        { "name": "Impressum", "pfad": "/impressum", "text": "Angaben gemäß § 5 DDG" },
+        { "name": "Datenschutz", "pfad": "/datenschutz", "text": "Verantwortlicher" },
+        {
+          "name": "Bestell-Shop (fremder Anbieter, nur Anmeldung)",
+          "pfad": "https://newshop.flowerwebshop.net/Account/Login?ReturnUrl=%2FHome%2FIndex",
+          "text": "Kennwort vergessen",
+          "erlauben": ["newshop\\.flowerwebshop\\.net/Account/LoginDialog"],
+          "konsoleIgnorieren": ["status of 404"]
+        }
+      ],
+      "formulare": [
+        {
+          "name": "Anfrageformular",
+          "pfad": "/kontakt",
+          "schritte": [
+            { "waehle": "Belieferung an meinen Betrieb" },
+            { "klick": "Weiter" },
+            { "fuelle": "Firma / Betrieb", "mit": "Prüflauf Wächter" },
+            { "fuelle": "PLZ und Ort", "mit": "97318 Kitzingen" },
+            { "klick": "Weiter" }
+          ],
+          "felder": ["Ansprechpartner", "Telefon", "E-Mail", "Nachricht"],
+          "knopf": "Anfrage senden"
+        }
+      ]
+    },
+    {
+      "name": "naillery",
+      "url": "https://naillery.com",
+      "text": ["Geschlossene Testphase", "Nagelstudio"],
+      "unterseiten": [
+        { "name": "Impressum", "pfad": "/impressum", "text": "Angaben gemäß § 5 DDG" },
+        { "name": "Datenschutz", "pfad": "/datenschutz", "text": "Verantwortlicher und Kontakt" },
+        { "name": "AGB", "pfad": "/agb", "text": "Allgemeine Geschäftsbedingungen" },
+        { "name": "Buchungs-Einstieg (Prüfstudio)", "pfad": "/book/rd-kw10-pruefstudio", "text": "Termin buchen bei" }
+      ],
+      "formulare": [
+        {
+          "name": "Konto anlegen zum Buchen",
+          "pfad": "/register?redirect=%2Fbook%2Frd-kw10-pruefstudio",
+          "text": "Konto erstellen",
+          "felder": ["Vorname", "Nachname", "E-Mail", "Benutzername", "Passwort"],
+          "knopf": "Registrieren"
+        }
+      ]
+    },
+    {
+      "name": "cutzuu (Vorschau)",
+      "url": "geheim:CUTZUU_VORSCHAU",
+      "text": ["Closed Beta", "Barbershop"],
+      "unterseiten": [
+        { "name": "Impressum", "pfad": "/impressum", "text": "Angaben gemäß § 5 DDG" },
+        { "name": "Datenschutz", "pfad": "/datenschutz", "text": "Verantwortlicher und Kontakt" },
+        { "name": "Muster-Salon", "pfad": "/salon-am-bogen", "text": "Schnitt und Bart am großen Bogenfenster" }
+      ],
+      "formulare": [
+        {
+          "name": "Buchung im Muster-Salon",
+          "pfad": "/book/salon-am-bogen",
+          "text": "Was möchtest du?",
+          "schritte": [
+            { "klick": "Herren" },
+            { "klick": "Maschinenschnitt" },
+            { "klick": "Jonas" },
+            { "klick": "Weiter" },
+            { "zeit": true },
+            { "klick": "Termin auswählen" }
+          ],
+          "felder": ["Vorname", "Nachname", "E-Mail", "Telefon"],
+          "knopf": "Zahlungspflichtig buchen"
+        }
+      ]
+    }
+  ]
+}
