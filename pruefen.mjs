@@ -100,8 +100,40 @@ export function konfigPruefen(k) {
         if (art === "fuelle" && typeof sch.mit !== "string") f.push(`${wo}, ${fo.name}: „fuelle“ braucht „mit“`);
       }
     }
+    if (s.zustand) {
+      const z = s.zustand;
+      if (!z.pfad || !/^[A-Z][A-Z0-9_]*$/.test(z.geheimnis ?? "")) f.push(`${wo}: „zustand“ braucht „pfad“ und „geheimnis“ (Name eines Secrets, GROSS_MIT_UNTERSTRICH)`);
+    }
   }
   if (f.length) throw new Error("seiten.json ist nicht in Ordnung:\n  - " + f.join("\n  - "));
+}
+
+/**
+ * Zustand der Aufsicht einer App von innen (zum Beispiel Kartenwirt `/api/zustand`, E-106): `GET` mit
+ * `Authorization: Bearer <Secret>`. Erwartet JSON `{ ok, zeitplanVorMinuten, befunde }`. Rot, wenn die Antwort nicht 200
+ * ist oder `ok` nicht true (Zeitplan steht länger als 90 Minuten oder es gibt Befunde). So merkt der Wächter auch,
+ * wenn die Aufsicht selbst nicht mehr läuft und darum keine Mail mehr schickt. Fehlt das Secret: lokal übersprungen,
+ * in GitHub rot (dort soll es gesetzt sein). Das Secret steht nie im Bericht.
+ */
+export async function zustandPruefen(url, geheimnisName, env = process.env, zeitlimitMs = 30000) {
+  const geheimnis = (env[geheimnisName] ?? "").trim();
+  if (!geheimnis) {
+    return env.GITHUB_ACTIONS
+      ? { ok: false, detail: `Secret ${geheimnisName} fehlt im Repo` }
+      : { ok: true, uebersprungen: true, detail: `übersprungen, Secret ${geheimnisName} fehlt (nur lokal)` };
+  }
+  const beginn = Date.now();
+  try {
+    const antwort = await fetch(url, { headers: { authorization: `Bearer ${geheimnis}` }, signal: AbortSignal.timeout(zeitlimitMs) });
+    const ms = Date.now() - beginn;
+    if (antwort.status !== 200) return { ok: false, ms, detail: `Antwort ${antwort.status}${antwort.status === 401 ? " (Secret passt nicht)" : antwort.status === 503 ? " (in der App nicht eingerichtet)" : ""}` };
+    const d = await antwort.json().catch(() => null);
+    if (!d || typeof d.ok !== "boolean") return { ok: false, ms, detail: "Antwort ist kein Zustand (JSON mit „ok“ erwartet)" };
+    const stand = `Zeitplan vor ${d.zeitplanVorMinuten ?? "?"} Minuten, ${d.befunde ?? 0} Befund(e)`;
+    return { ok: d.ok, ms, detail: d.ok ? stand : `${stand}: Aufsicht meldet ein Problem oder läuft nicht` };
+  } catch (e) {
+    return { ok: false, ms: Date.now() - beginn, detail: `nicht erreichbar: ${kurz(e.message)}` };
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -346,6 +378,16 @@ async function seitePruefen(browser, seite, einst) {
     if (r.ok && r.ms > einst.ladezeitWarnungMs) zeile.warnung = [zeile.warnung, `langsam: ${sekunden(r.ms)}`].filter(Boolean).join("; ");
     zeilen.push(zeile);
     console.log(`${r.ok ? "✔" : "✘"} ${seite.name} · ${a.pruefung}${r.ms != null ? ` · ${sekunden(r.ms)}` : ""}${r.ok ? "" : ` · ${r.detail}`}${zeile.warnung ? ` · Hinweis: ${zeile.warnung}` : ""}`);
+  }
+  if (seite.zustand) {
+    const url = adresse(seite.zustand.pfad);
+    let r = await zustandPruefen(url, seite.zustand.geheimnis, process.env, einst.zeitlimitMs);
+    if (!r.ok) {
+      await new Promise((w) => setTimeout(w, 5000));
+      r = await zustandPruefen(url, seite.zustand.geheimnis, process.env, einst.zeitlimitMs);
+    }
+    zeilen.push({ pruefung: "Aufsicht der App (Zustand)", ok: r.ok, ms: r.ms, url, detail: r.detail, warnung: r.uebersprungen ? r.detail : undefined });
+    console.log(`${r.ok ? "✔" : "✘"} ${seite.name} · Aufsicht der App (Zustand) · ${r.detail}`);
   }
   return { name: seite.name, url: seite.url, zeilen };
 }

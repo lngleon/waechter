@@ -82,6 +82,11 @@ Eine neue Seite braucht einen Eintrag in `seiten.json` und sonst nichts:
   „Seiten prüfen“ unter `env:` stehen. Bericht, Issue und Konsole zeigen statt der Adresse „‹geheim›“. Fehlt das
   Secret, wird die Seite übersprungen. Lokal: `NAME=https://… node pruefen.mjs`. Ein Test verbietet Vorschau-Adressen
   offen in `seiten.json`.
+- **Aufsicht einer App von innen:** `"zustand": { "pfad": "/api/zustand", "geheimnis": "KARTENWIRT_ZUSTAND" }`. Der
+  Wächter ruft die Adresse mit `Authorization: Bearer <Secret>` auf und erwartet `{ ok, zeitplanVorMinuten, befunde }`.
+  Rot, wenn `ok` nicht true ist: Die Aufsicht der App meldet etwas oder ihr Zeitplan steht (dann schickt sie selbst
+  keine Mail mehr). Fehlt das Secret, ist die Prüfung in GitHub rot und lokal übersprungen. Erste Gegenstelle:
+  Kartenwirt (E-106), sobald es live ist; dort muss `/api/zustand` in Cloudflare Access als Ausnahme stehen.
 - Texte vorher auf der echten Seite nachsehen. Danach einmal lokal laufen lassen: `node pruefen.mjs --nur <name>`.
 
 ## Lokal

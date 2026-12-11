@@ -74,3 +74,34 @@ test("seiten.json nennt keine Vorschau-Adresse offen", () => {
   const text = fs.readFileSync(new URL("../seiten.json", import.meta.url), "utf8");
   assert.equal(/vorschau\.vercel\.app|workers\.dev/i.test(text), false, "Vorschau-Adressen gehören in ein Secret (geheim:NAME)");
 });
+
+test("Zustand der Aufsicht: grün, rot, falsches Secret, fehlendes Secret", async () => {
+  const http = await import("node:http");
+  const { zustandPruefen } = await import("../pruefen.mjs");
+  let antwort = { ok: true, zeitplanVorMinuten: 12, befunde: 0 };
+  const server = http.createServer((req, res) => {
+    if (req.headers.authorization !== "Bearer beispiel-geheimnis-mit-24-zeichen") { res.writeHead(401); return res.end("Nicht erlaubt."); }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(antwort));
+  });
+  await new Promise((f) => server.listen(0, f));
+  const url = `http://127.0.0.1:${server.address().port}/api/zustand`;
+  const env = { BEISPIEL_ZUSTAND: "beispiel-geheimnis-mit-24-zeichen" };
+  try {
+    const gruen = await zustandPruefen(url, "BEISPIEL_ZUSTAND", env);
+    assert.equal(gruen.ok, true, gruen.detail);
+    assert.match(gruen.detail, /vor 12 Minuten, 0 Befund/);
+    antwort = { ok: false, zeitplanVorMinuten: 240, befunde: 0 };
+    const steht = await zustandPruefen(url, "BEISPIEL_ZUSTAND", env);
+    assert.equal(steht.ok, false);
+    assert.match(steht.detail, /vor 240 Minuten/);
+    const falsch = await zustandPruefen(url, "BEISPIEL_ZUSTAND", { BEISPIEL_ZUSTAND: "falsch" });
+    assert.equal(falsch.ok, false);
+    assert.match(falsch.detail, /401/);
+    assert.equal((await zustandPruefen(url, "BEISPIEL_ZUSTAND", {})).uebersprungen, true);
+    assert.equal((await zustandPruefen(url, "BEISPIEL_ZUSTAND", { GITHUB_ACTIONS: "true" })).ok, false);
+    assert.equal(JSON.stringify([gruen, steht, falsch]).includes("beispiel-geheimnis"), false, "Secret darf nicht im Ergebnis stehen");
+  } finally {
+    server.close();
+  }
+});
