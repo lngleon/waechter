@@ -110,7 +110,7 @@ export function konfigPruefen(k) {
 
 /**
  * Zustand der Aufsicht einer App von innen (zum Beispiel Kartenwirt `/api/zustand`, E-106): `GET` mit
- * `Authorization: Bearer <Secret>`. Erwartet JSON `{ ok, zeitplanVorMinuten, befunde }`. Rot, wenn die Antwort nicht 200
+ * `Authorization: Bearer <Secret>`. Erwartet JSON `{ ok, zeitplanVorMinuten, befunde }`, wahlweise `sicherungVorMinuten`. Rot, wenn die Antwort nicht 200
  * ist oder `ok` nicht true (Zeitplan steht länger als 90 Minuten oder es gibt Befunde). So merkt der Wächter auch,
  * wenn die Aufsicht selbst nicht mehr läuft und darum keine Mail mehr schickt. Fehlt das Secret: lokal übersprungen,
  * in GitHub rot (dort soll es gesetzt sein). Das Secret steht nie im Bericht.
@@ -129,7 +129,9 @@ export async function zustandPruefen(url, geheimnisName, env = process.env, zeit
     if (antwort.status !== 200) return { ok: false, ms, detail: `Antwort ${antwort.status}${antwort.status === 401 ? " (Secret passt nicht)" : antwort.status === 503 ? " (in der App nicht eingerichtet)" : ""}` };
     const d = await antwort.json().catch(() => null);
     if (!d || typeof d.ok !== "boolean") return { ok: false, ms, detail: "Antwort ist kein Zustand (JSON mit „ok“ erwartet)" };
-    const stand = `Zeitplan vor ${d.zeitplanVorMinuten ?? "?"} Minuten, ${d.befunde ?? 0} Befund(e)`;
+    // `sicherungVorMinuten` (Kartenwirt E-109): Minuten seit der letzten vollständigen Sicherung, null = noch nie.
+    const sicherung = !("sicherungVorMinuten" in d) ? "" : d.sicherungVorMinuten == null ? ", noch keine Sicherung" : `, letzte Sicherung vor ${Math.round(d.sicherungVorMinuten / 60)} Stunden`;
+    const stand = `Zeitplan vor ${d.zeitplanVorMinuten ?? "?"} Minuten, ${d.befunde ?? 0} Befund(e)${sicherung}`;
     return { ok: d.ok, ms, detail: d.ok ? stand : `${stand}: Aufsicht meldet ein Problem oder läuft nicht` };
   } catch (e) {
     return { ok: false, ms: Date.now() - beginn, detail: `nicht erreichbar: ${kurz(e.message)}` };

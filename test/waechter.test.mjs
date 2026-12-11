@@ -98,6 +98,12 @@ test("Zustand der Aufsicht: grün, rot, falsches Secret, fehlendes Secret", asyn
     const falsch = await zustandPruefen(url, "BEISPIEL_ZUSTAND", { BEISPIEL_ZUSTAND: "falsch" });
     assert.equal(falsch.ok, false);
     assert.match(falsch.detail, /401/);
+    antwort = { ok: false, zeitplanVorMinuten: 5, befunde: 0, sicherungVorMinuten: 1800 };
+    const alt = await zustandPruefen(url, "BEISPIEL_ZUSTAND", env);
+    assert.equal(alt.ok, false);
+    assert.match(alt.detail, /letzte Sicherung vor 30 Stunden/);
+    antwort = { ok: false, zeitplanVorMinuten: 5, befunde: 0, sicherungVorMinuten: null };
+    assert.match((await zustandPruefen(url, "BEISPIEL_ZUSTAND", env)).detail, /noch keine Sicherung/);
     assert.equal((await zustandPruefen(url, "BEISPIEL_ZUSTAND", {})).uebersprungen, true);
     assert.equal((await zustandPruefen(url, "BEISPIEL_ZUSTAND", { GITHUB_ACTIONS: "true" })).ok, false);
     assert.equal(JSON.stringify([gruen, steht, falsch]).includes("beispiel-geheimnis"), false, "Secret darf nicht im Ergebnis stehen");
