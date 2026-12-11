@@ -46,7 +46,12 @@ test("der Browser lässt keine schreibende Anfrage hinaus", async () => {
       };
     });
     assert.deepEqual(antwort, { anfrage: "abgebrochen", rpc: "abgebrochen", funktion: "abgebrochen" });
-    assert.equal(gesperrt.length, 3);
+    // Die drei Versuche müssen unter den gesperrten sein. Nicht die genaue Zahl prüfen: Aus dem Rechenzentrum von
+    // GitHub sperrt der Schutz zusätzlich, was die Seite selbst schickt (erster Lauf 11.12.2026: 4 statt 3).
+    for (const u of ["/api/anfrage", "/rest/v1/rpc/submit_contact_request", "/functions/v1/gast-termin-buchen"]) {
+      assert.ok(gesperrt.some((g) => g.startsWith("POST ") && g.endsWith(u)), `${u} nicht gesperrt: ${gesperrt.join(", ")}`);
+    }
+    console.log("gesperrt:", gesperrt.join(", "));
   } finally {
     await browser.close();
   }
