@@ -1,4 +1,5 @@
-# Wächter: jeden Morgen alle Seiten aus seiten.json von außen prüfen. Nichts wird abgeschickt oder gebucht.
+# Wächter: jeden Morgen alle Seiten aus seiten.json von außen prüfen. Nichts wird abgeschickt; einzige Ausnahme ist die
+# Probebuchung im Prüfbetrieb eines Projekts ("probe" in seiten.json), die das Projekt selbst wieder löscht.
 # Zeitplan in UTC: 05:10 UTC = 06:10 Uhr im Winter, 07:10 Uhr im Sommer. GitHub startet geplante Läufe oft einige Minuten später.
 # Bei einem roten Lauf: Mail von GitHub an den, der den Zeitplan zuletzt geändert hat (Leon), und ein Issue mit dem Bericht.
 name: Wächter
@@ -42,6 +43,9 @@ jobs:
         # Adressen, die nicht im öffentlichen Repo stehen („geheim:NAME“ in seiten.json), kommen aus Secrets.
         env:
           CUTZUU_VORSCHAU: ${{ secrets.CUTZUU_VORSCHAU }}
+          # Probebuchung bei cutzuu (Stufe 2): Adresse der Probe und Schlüssel, beide nur als Secret.
+          CUTZUU_PROBE_URL: ${{ secrets.CUTZUU_PROBE_URL }}
+          CUTZUU_PROBE_SCHLUESSEL: ${{ secrets.CUTZUU_PROBE_SCHLUESSEL }}
         run: node pruefen.mjs
 
       - name: Bildschirmfotos der Fehler

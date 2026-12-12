@@ -12,6 +12,10 @@
 //      lesende Datenbank-Abrufe von Supabase (POST auf /rest/v1/rpc/<name>, solange der Name nicht nach Schreiben
 //      klingt) sowie, was eine Seite unter „erlauben“ ausdrücklich freigibt (nur lesende Abrufe!). Alles andere wird abgebrochen und im Bericht als „gesperrt“ gezählt, auch Zugriffszähler.
 //
+// Einzige Ausnahme vom Nur-Lesen: die Probebuchung („probe“ in seiten.json, Wächter Stufe 2, Leon 12.12.2026 „6A“).
+// Der Wächter schickt dabei nur einen POST an die Probe-Adresse des Projekts. Das Projekt bucht selbst im Prüfbetrieb,
+// sagt ab, räumt auf und meldet, ob etwas liegen blieb. Der Browser bleibt dabei aus dem Spiel.
+//
 // Ergebnis: ergebnis/bericht.md (auch in der Zusammenfassung des GitHub-Laufs), ergebnis/ergebnis.json,
 // bei Fehlern ein Bildschirmfoto je Fehler in ergebnis/bilder/. Exit 1, sobald eine Prüfung rot ist.
 import { chromium } from "playwright";
@@ -100,6 +104,11 @@ export function konfigPruefen(k) {
         if (art === "fuelle" && typeof sch.mit !== "string") f.push(`${wo}, ${fo.name}: „fuelle“ braucht „mit“`);
       }
     }
+    if (s.probe) {
+      const p = s.probe;
+      if (!GEHEIM.test(p.url ?? "")) f.push(`${wo}: „probe.url“ muss geheim:NAME sein (die Adresse der Probe steht nie offen im Repo)`);
+      if (!/^[A-Z][A-Z0-9_]*$/.test(p.geheimnis ?? "")) f.push(`${wo}: „probe.geheimnis“ braucht den Namen eines Secrets (GROSS_MIT_UNTERSTRICH)`);
+    }
     if (s.zustand) {
       const z = s.zustand;
       if (!z.pfad || !/^[A-Z][A-Z0-9_]*$/.test(z.geheimnis ?? "")) f.push(`${wo}: „zustand“ braucht „pfad“ und „geheimnis“ (Name eines Secrets, GROSS_MIT_UNTERSTRICH)`);
@@ -135,6 +144,48 @@ export async function zustandPruefen(url, geheimnisName, env = process.env, zeit
     return { ok: d.ok, ms, detail: d.ok ? stand : `${stand}: Aufsicht meldet ein Problem oder läuft nicht` };
   } catch (e) {
     return { ok: false, ms: Date.now() - beginn, detail: `nicht erreichbar: ${kurz(e.message)}` };
+  }
+}
+
+/**
+ * Probebuchung (Wächter Stufe 2): `POST` ohne Inhalt an die Probe-Adresse des Projekts mit dem Kopf
+ * `x-probe-schluessel`. Das Projekt bucht im Prüfbetrieb, sagt ab, räumt auf und zählt nach (cutzuu
+ * `docs/WAECHTER-PROBE.md`). Grün nur bei 200 **und** `ok: true` **und** `spuren_gesamt: 0`.
+ * Fehlen Adresse und Schlüssel beide, ist die Probe noch nicht eingerichtet: übersprungen, nicht rot. Fehlt nur eins,
+ * ist sie in GitHub rot (halb eingerichtet), lokal übersprungen. Schlüssel und Adresse stehen nie im Ergebnis.
+ */
+export async function probePruefen(probe, env = process.env, zeitlimitMs = 60000) {
+  const m = GEHEIM.exec(probe.url ?? "");
+  const url = m ? (env[m[1]] ?? "").trim() : "";
+  const schluessel = (env[probe.geheimnis] ?? "").trim();
+  if (!url && !schluessel) return { ok: true, uebersprungen: true, detail: `übersprungen, noch nicht eingerichtet (Secrets ${m?.[1]} und ${probe.geheimnis} fehlen)` };
+  if (!url || !schluessel) {
+    const fehlt = !url ? m?.[1] : probe.geheimnis;
+    return env.GITHUB_ACTIONS
+      ? { ok: false, detail: `Secret ${fehlt} fehlt im Repo` }
+      : { ok: true, uebersprungen: true, detail: `übersprungen, Secret ${fehlt} fehlt (nur lokal)` };
+  }
+  const beginn = Date.now();
+  try {
+    const antwort = await fetch(url, { method: "POST", headers: { "x-probe-schluessel": schluessel }, signal: AbortSignal.timeout(zeitlimitMs) });
+    const ms = Date.now() - beginn;
+    const d = await antwort.json().catch(() => null);
+    const bekannt = { 401: "Schlüssel passt nicht (401)", 503: "in der App nicht eingerichtet (503)", 409: "kein Prüfbetrieb gefunden (409)", 405: "nur POST erlaubt (405)" };
+    if (bekannt[antwort.status]) return { ok: false, ms, detail: bekannt[antwort.status] };
+    if (!d || typeof d.ok !== "boolean") return { ok: false, ms, detail: `Antwort ${antwort.status}, kein Ergebnis der Probe (JSON mit „ok“ erwartet)` };
+    const schritte = Array.isArray(d.schritte) ? d.schritte : [];
+    const spuren = Object.entries(d.spuren ?? {}).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`);
+    if (antwort.status === 200 && d.ok === true && d.spuren_gesamt === 0) {
+      return { ok: true, ms, detail: `${schritte.length} Schritte grün (${schritte.map((s) => s.schritt).join(", ")}), nichts blieb liegen` };
+    }
+    const rot = schritte.find((s) => s.ok === false);
+    const teile = [];
+    if (rot) teile.push(`Schritt „${rot.schritt}“ rot${rot.hinweis ? `: ${kurz(String(rot.hinweis), 200)}` : ""}`);
+    if (d.spuren_gesamt) teile.push(`liegen geblieben: ${spuren.join(", ") || d.spuren_gesamt}`);
+    if (d.fehler) teile.push(`Fehler: ${kurz(String(d.fehler), 120)}`);
+    return { ok: false, ms, status: antwort.status, detail: `Antwort ${antwort.status}${teile.length ? ", " + teile.join("; ") : ""}` };
+  } catch (e) {
+    return { ok: false, ms: Date.now() - beginn, detail: `nicht erreichbar: ${kurz(String(e.message ?? e))}` };
   }
 }
 
@@ -391,6 +442,16 @@ async function seitePruefen(browser, seite, einst) {
     zeilen.push({ pruefung: "Aufsicht der App (Zustand)", ok: r.ok, ms: r.ms, url, detail: r.detail, warnung: r.uebersprungen ? r.detail : undefined });
     console.log(`${r.ok ? "✔" : "✘"} ${seite.name} · Aufsicht der App (Zustand) · ${r.detail}`);
   }
+  if (seite.probe) {
+    let r = await probePruefen(seite.probe, process.env);
+    // Ein zweiter Versuch nur, wenn die Probe nicht antwortete oder ein Schritt rot war; sie räumt vorher selbst auf.
+    if (!r.ok && (r.status === 500 || r.detail.startsWith("nicht erreichbar"))) {
+      await new Promise((w) => setTimeout(w, 5000));
+      r = await probePruefen(seite.probe, process.env);
+    }
+    zeilen.push({ pruefung: "Probebuchung im Prüfbetrieb", ok: r.ok, ms: r.ms, detail: r.detail, warnung: r.uebersprungen ? r.detail : undefined, probe: !r.uebersprungen });
+    console.log(`${r.ok ? "✔" : "✘"} ${seite.name} · Probebuchung · ${r.detail}`);
+  }
   return { name: seite.name, url: seite.url, zeilen };
 }
 
@@ -421,7 +482,10 @@ export function berichtSchreiben(ergebnisse, beginn, dauerMs) {
     if (gesperrt.length) z.push("", `Nicht hinausgelassen (Schutz vor Absenden und Zählern): ${gesperrt.map((g) => `\`${g}\``).join(", ")}`);
     z.push("");
   }
-  z.push("Nur von außen geprüft: Nichts wurde abgeschickt, gebucht oder bestellt.");
+  const proben = ergebnisse.filter((s) => s.zeilen.some((r) => r.probe)).map((s) => s.name);
+  z.push(proben.length
+    ? `Von außen geprüft, nichts abgeschickt. Ausnahme: die Probebuchung im Prüfbetrieb (${proben.join(", ")}), die das Projekt selbst wieder löscht.`
+    : "Nur von außen geprüft: Nichts wurde abgeschickt, gebucht oder bestellt.");
   return z.join("\n");
 }
 
@@ -436,7 +500,10 @@ async function main() {
   if (!gewaehlt.length) throw new Error(`keine Seite passt zu „${o.nur}“`);
   const uebersprungen = gewaehlt.filter((s) => s.fehlt);
   const seiten = gewaehlt.filter((s) => !s.fehlt);
-  const geheim = seiten.filter((s) => s.geheim).map((s) => s.url);
+  const geheim = [
+    ...seiten.filter((s) => s.geheim).map((s) => s.url),
+    ...seiten.map((s) => s.probe && adresseAufloesen({ url: s.probe.url }).url).filter(Boolean),
+  ];
   if (geheim.length) {
     const log = console.log;
     console.log = (...a) => log(...a.map((x) => (typeof x === "string" ? schwaerzen(x, geheim) : x)));

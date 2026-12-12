@@ -111,3 +111,50 @@ test("Zustand der Aufsicht: grün, rot, falsches Secret, fehlendes Secret", asyn
     server.close();
   }
 });
+
+test("Probebuchung: grün, roter Schritt, Spuren, falscher Schlüssel, nicht eingerichtet", async () => {
+  const http = await import("node:http");
+  const { probePruefen } = await import("../pruefen.mjs");
+  let status = 200;
+  let antwort = { ok: true, schritte: [{ schritt: "buchen", ok: true }, { schritt: "absagen", ok: true }], spuren: { buchungen: 0 }, spuren_gesamt: 0 };
+  const methoden = [];
+  const server = http.createServer((req, res) => {
+    methoden.push(req.method);
+    if (req.headers["x-probe-schluessel"] !== "beispiel-probe-schluessel-mit-32-zeichen") { res.writeHead(401, { "content-type": "application/json" }); return res.end('{"ok":false,"fehler":"schluessel"}'); }
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(JSON.stringify(antwort));
+  });
+  await new Promise((f) => server.listen(0, f));
+  const probe = { url: "geheim:BEISPIEL_PROBE_URL", geheimnis: "BEISPIEL_PROBE_SCHLUESSEL" };
+  const env = { BEISPIEL_PROBE_URL: `http://127.0.0.1:${server.address().port}/functions/v1/probe`, BEISPIEL_PROBE_SCHLUESSEL: "beispiel-probe-schluessel-mit-32-zeichen" };
+  try {
+    const gruen = await probePruefen(probe, env);
+    assert.equal(gruen.ok, true, gruen.detail);
+    assert.equal(methoden[0], "POST");
+    status = 500;
+    antwort = { ok: false, schritte: [{ schritt: "buchen", ok: true }, { schritt: "absagen", ok: false, hinweis: "Link abgelaufen" }], spuren: { buchungen: 1 }, spuren_gesamt: 1 };
+    const rot = await probePruefen(probe, env);
+    assert.equal(rot.ok, false);
+    assert.match(rot.detail, /„absagen“ rot: Link abgelaufen/);
+    assert.match(rot.detail, /buchungen 1/);
+    status = 200;
+    antwort = { ok: true, schritte: [], spuren: { mails: 2 }, spuren_gesamt: 2 };
+    assert.equal((await probePruefen(probe, env)).ok, false, "Spuren machen rot, auch bei ok:true");
+    const falsch = await probePruefen(probe, { ...env, BEISPIEL_PROBE_SCHLUESSEL: "falsch" });
+    assert.match(falsch.detail, /401/);
+    const leer = await probePruefen(probe, { GITHUB_ACTIONS: "true" });
+    assert.equal(leer.ok, true);
+    assert.equal(leer.uebersprungen, true);
+    assert.equal((await probePruefen(probe, { GITHUB_ACTIONS: "true", BEISPIEL_PROBE_URL: env.BEISPIEL_PROBE_URL })).ok, false, "halb eingerichtet ist in GitHub rot");
+    const alles = JSON.stringify([gruen, rot, falsch]);
+    assert.equal(alles.includes("beispiel-probe-schluessel") || alles.includes("127.0.0.1"), false, "Schlüssel und Adresse dürfen nicht im Ergebnis stehen");
+  } finally {
+    server.close();
+  }
+});
+
+test("Probe-Adresse muss geheim sein", () => {
+  const seite = (url) => ({ seiten: [{ name: "x", url: "https://x.de", text: "x", probe: { url, geheimnis: "X_SCHLUESSEL" } }] });
+  assert.throws(() => konfigPruefen(seite("https://abc.supabase.co/functions/v1/probe")), /geheim:NAME/);
+  assert.doesNotThrow(() => konfigPruefen(seite("geheim:X_PROBE_URL")));
+});

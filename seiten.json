@@ -104,7 +104,8 @@
           "felder": ["Vorname", "Nachname", "E-Mail", "Telefon"],
           "knopf": "Zahlungspflichtig buchen"
         }
-      ]
+      ],
+      "probe": { "url": "geheim:CUTZUU_PROBE_URL", "geheimnis": "CUTZUU_PROBE_SCHLUESSEL" }
     }
   ]
 }

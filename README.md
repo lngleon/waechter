@@ -9,6 +9,11 @@ Schritte dürfen keinen Knopf klicken, der nach Absenden klingt, und der Browser
 hinaus (Einzelheiten im Kopf von `pruefen.mjs`, Tests in `test/`). Zugriffszähler werden ebenfalls gesperrt, damit
 die Statistik der Kunden nicht wächst.
 
+**Einzige Ausnahme: die Probebuchung** (Stufe 2, Leon 12.12.2026 „6A“). Bei cutzuu ruft der Wächter einmal am Morgen
+die Probe-Adresse der App auf. cutzuu bucht dann selbst einen Termin im Prüfsalon, sagt ihn ab, verschickt keine Mail,
+räumt auf und zählt nach. Der Wächter schickt dafür nur einen POST ohne Inhalt und liest das Ergebnis. Grün heißt:
+Antwort 200, `ok: true` und `spuren_gesamt: 0` (nichts blieb liegen).
+
 ## Was geprüft wird
 
 Für jede Seite in `seiten.json`:
@@ -87,6 +92,12 @@ Eine neue Seite braucht einen Eintrag in `seiten.json` und sonst nichts:
   Rot, wenn `ok` nicht true ist: Die Aufsicht der App meldet etwas oder ihr Zeitplan steht (dann schickt sie selbst
   keine Mail mehr). Fehlt das Secret, ist die Prüfung in GitHub rot und lokal übersprungen. Erste Gegenstelle:
   Kartenwirt (E-106), sobald es live ist; dort muss `/api/zustand` in Cloudflare Access als Ausnahme stehen.
+- **Probebuchung:** `"probe": { "url": "geheim:CUTZUU_PROBE_URL", "geheimnis": "CUTZUU_PROBE_SCHLUESSEL" }`. Die
+  Adresse muss ein Secret sein, der Schlüssel geht als Kopf `x-probe-schluessel` mit. Zeitlimit 60 Sekunden, ein
+  zweiter Versuch nur, wenn die Probe nicht antwortet oder ein Schritt rot ist. Fehlen beide Secrets, ist die Probe
+  noch nicht eingerichtet und wird übersprungen. Fehlt nur eins, ist sie in GitHub rot. Beide Secrets stehen im
+  Workflow beim Schritt „Seiten prüfen“ unter `env:`. Was die Gegenstelle können muss, beschreibt cutzuu in
+  `docs/WAECHTER-PROBE.md`.
 - Texte vorher auf der echten Seite nachsehen. Danach einmal lokal laufen lassen: `node pruefen.mjs --nur <name>`.
 
 ## Lokal
@@ -110,5 +121,6 @@ von `lngleon`; am 11.12.2026 waren sie verbraucht und kein Lauf startete. Darum 
 
 ## Stufe 2
 
-Echte Probebuchungen je Marke sind geplant, aber noch nicht gebaut. Der Plan steht nicht hier, weil er Innenleben der
+Gebaut ist die Probebuchung bei cutzuu (12.12.2026, siehe oben). Sie läuft, sobald Leon die Secrets
+`CUTZUU_PROBE_URL` und `CUTZUU_PROBE_SCHLUESSEL` gesetzt hat. naillery folgt, wenn es dort eine Probe-Adresse gibt. Der Plan steht nicht hier, weil er Innenleben der
 Datenbanken beschreibt, sondern in Leons Wissens-Repo (`notizen/waechter-stufe-2.md`).
