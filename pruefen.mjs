@@ -192,7 +192,10 @@ export async function probePruefen(probe, env = process.env, zeitlimitMs = 60000
 // ---------------------------------------------------------------------------------------------------------------
 // Hilfen
 
-const nameMuster = (text) => new RegExp(String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+// Leerzeichen im gesuchten Text passen auf jede Art Leerraum, auch auf das geschützte Leerzeichen („§ 5“ steht auf
+// naillery.com seit 14.12.2026 mit geschütztem Leerzeichen, die Prüfung war deshalb zu Unrecht rot).
+export const nameMuster = (text) =>
+  new RegExp(String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"), "i");
 const kurz = (s, n = 160) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 const dateiname = (s) => s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const sekunden = (ms) => (ms == null ? "" : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);

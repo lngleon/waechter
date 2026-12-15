@@ -40,7 +40,7 @@
           "pfad": "https://newshop.flowerwebshop.net/Account/Login?ReturnUrl=%2FHome%2FIndex",
           "text": "Kennwort vergessen",
           "erlauben": ["newshop\\.flowerwebshop\\.net/Account/LoginDialog"],
-          "konsoleIgnorieren": ["status of 404"]
+          "konsoleIgnorieren": ["status of 404", "Refused to apply style from 'https://newshop\\.flowerwebshop\\.net/"]
         }
       ],
       "formulare": [

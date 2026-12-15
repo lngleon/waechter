@@ -70,6 +70,14 @@ test("geheime Adressen kommen aus der Umgebung und stehen nirgends im Bericht", 
   assert.doesNotThrow(() => konfigPruefen({ seiten: [seite] }));
 });
 
+test("gesuchter Text passt auch bei geschütztem Leerzeichen", async () => {
+  const { nameMuster } = await import("../pruefen.mjs");
+  assert.equal(nameMuster("Angaben gemäß § 5 DDG").test("Angaben gemäß § 5 DDG"), true);
+  assert.equal(nameMuster("Angaben gemäß § 5 DDG").test("Angaben gemäß § 5 DDG"), true);
+  assert.equal(nameMuster("Angaben gemäß § 5 DDG").test("Angaben gemäß § 6 DDG"), false);
+  assert.equal(nameMuster("Preis (ab)").test("preis (ab)"), true);
+});
+
 test("seiten.json nennt keine Vorschau-Adresse offen", () => {
   const text = fs.readFileSync(new URL("../seiten.json", import.meta.url), "utf8");
   assert.equal(/vorschau\.vercel\.app|workers\.dev/i.test(text), false, "Vorschau-Adressen gehören in ein Secret (geheim:NAME)");
