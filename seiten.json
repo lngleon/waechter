@@ -81,30 +81,13 @@
       ]
     },
     {
-      "name": "cutzuu (Vorschau)",
-      "url": "geheim:CUTZUU_VORSCHAU",
-      "text": ["Closed Beta", "Barbershop"],
+      "name": "frisery (Testseite)",
+      "url": "https://frisery.pages.dev",
+      "text": ["Closed Beta", "Einladungscode"],
       "unterseiten": [
         { "name": "Impressum", "pfad": "/impressum", "text": "Angaben gemäß § 5 DDG" },
-        { "name": "Datenschutz", "pfad": "/datenschutz", "text": "Verantwortlicher und Kontakt" },
-        { "name": "Muster-Salon", "pfad": "/salon-am-bogen", "text": "Schnitt und Bart am großen Bogenfenster" }
-      ],
-      "formulare": [
-        {
-          "name": "Buchung im Muster-Salon",
-          "pfad": "/book/salon-am-bogen",
-          "text": "Was möchtest du?",
-          "schritte": [
-            { "klick": "Herren" },
-            { "klick": "Maschinenschnitt" },
-            { "klick": "Jonas" },
-            { "klick": "Weiter" },
-            { "zeit": true },
-            { "klick": "Termin auswählen" }
-          ],
-          "felder": ["Vorname", "Nachname", "E-Mail", "Telefon"],
-          "knopf": "Zahlungspflichtig buchen"
-        }
+        { "name": "Datenschutz", "pfad": "/datenschutz", "text": "Datenschutzerklärung" },
+        { "name": "AGB", "pfad": "/agb", "text": "Allgemeine Geschäftsbedingungen" }
       ],
       "probe": { "url": "geheim:CUTZUU_PROBE_URL", "geheimnis": "CUTZUU_PROBE_SCHLUESSEL" }
     }
