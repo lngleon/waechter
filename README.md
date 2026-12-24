@@ -34,8 +34,11 @@ fehlgeschlagen sind (fremde Adressen nur mit den letzten zwei Teilen des Hostnam
 ob die Seite selbst hängt oder ihre Datenquelle nicht antwortet. Ladezeiten über 5 Sekunden stehen als Hinweis im Bericht.
 
 Heute geprüft: leonlangdigital.de, www.blumen-lang.de (dazu die Anmeldung im Shop des fremden Anbieters), naillery.com
-(hinter dem Zugangscode: Rechtstexte, Buchungs-Einstieg des Prüfstudios, Konto anlegen) und die cutzuu-Vorschau
-(Muster-Salon `salon-am-bogen` bis zur Zusammenfassung der Buchung; die Adresse steht als Secret, siehe unten).
+(hinter dem Zugangscode: Rechtstexte, Buchungs-Einstieg des Prüfstudios, Konto anlegen) und die frisery-Testseite
+frisery.pages.dev (seit dem Ende der Vercel-Vorschau): ohne Einladungscode nur das Tor „Closed Beta“, Impressum,
+Datenschutz und AGB. Die Buchung im Muster-Salon prüft der Wächter dort nicht mehr: Sie liegt hinter dem Einladungscode, und
+der gehört nicht in ein öffentliches Repo. Die Buchung prüft weiter die Probebuchung im Prüfbetrieb (Secrets, siehe unten).
+Bis zum Wechsel stand hier die cutzuu-Vorschau mit dem Muster-Salon `salon-am-bogen` bis zur Zusammenfassung der Buchung.
 
 ## Wann
 
