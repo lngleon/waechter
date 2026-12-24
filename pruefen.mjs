@@ -197,6 +197,32 @@ export async function probePruefen(probe, env = process.env, zeitlimitMs = 60000
 export const nameMuster = (text) =>
   new RegExp(String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"), "i");
 const kurz = (s, n = 160) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+/**
+ * Beschreibt, welche Daten-Anfragen einer Seite noch offen oder fehlgeschlagen sind, wenn ein Text nicht erscheint.
+ * So zeigt der Bericht, ob die App hängt oder ihre Datenquelle nicht antwortet (cutzuu, 16. und 21.12.2026: nur Ladegerüst).
+ * Ohne geheime Adressen: Anfragen an die eigene Seite heißen „eigene Seite“, fremde nur mit den letzten zwei Teilen des
+ * Hostnamens (supabase.co statt <projekt>.supabase.co), Pfade ohne Abfrage und gekürzt.
+ */
+export function anfragenBeschreiben({ offen = [], fehler = [] }, seitenHost, jetzt = Date.now()) {
+  const wo = (url) => {
+    try {
+      const u = new URL(url);
+      const host = u.host === seitenHost ? "eigene Seite" : u.hostname.split(".").slice(-2).join(".");
+      return `${host} ${kurz(u.pathname, 50)}`;
+    } catch { return "unbekannte Adresse"; }
+  };
+  const teile = [];
+  if (offen.length) {
+    const liste = [...offen].sort((a, b) => a.seit - b.seit).slice(0, 3)
+      .map((o) => `${wo(o.url)} seit ${Math.round((jetzt - o.seit) / 1000)} s`);
+    teile.push(`${offen.length} Anfrage${offen.length === 1 ? "" : "n"} ohne Antwort (${liste.join("; ")})`);
+  }
+  if (fehler.length) {
+    teile.push(`${fehler.length} fehlgeschlagen (${fehler.slice(0, 3).map((x) => `${wo(x.url)}: ${kurz(x.grund, 40)}`).join("; ")})`);
+  }
+  return teile.length ? teile.join(", ") : "alle Daten-Anfragen beantwortet";
+}
 const dateiname = (s) => s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const sekunden = (ms) => (ms == null ? "" : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);
 
@@ -302,7 +328,7 @@ const ANSICHTEN = {
   handy: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 },
 };
 
-async function besuchEinmal(browser, auftrag, einst) {
+export async function besuchEinmal(browser, auftrag, einst) {
   const ctx = await browser.newContext({ ...ANSICHTEN[auftrag.ansicht], locale: "de-DE", timezoneId: "Europe/Berlin" });
   const gesperrt = [];
   await schutz(ctx, gesperrt, (auftrag.sperren ?? []).map((m) => new RegExp(m, "i")), (auftrag.erlauben ?? []).map((m) => new RegExp(m, "i")));
@@ -311,6 +337,24 @@ async function besuchEinmal(browser, auftrag, einst) {
   const konsole = [];
   page.on("console", (m) => { if (m.type() === "error") konsole.push({ text: m.text(), url: m.location()?.url ?? "" }); });
   page.on("pageerror", (e) => konsole.push({ text: `Skriptfehler: ${e.message}`, url: "" }));
+  // Daten-Anfragen (fetch/XHR) mitschreiben, damit ein fehlender Text erklärt werden kann
+  const offen = new Map();
+  const fehlgeschlagen = [];
+  const daten = (r) => ["fetch", "xhr"].includes(r.resourceType());
+  page.on("request", (r) => { if (daten(r)) offen.set(r, { url: r.url(), seit: Date.now() }); });
+  page.on("requestfinished", async (r) => {
+    if (!daten(r)) return;
+    offen.delete(r);
+    const st = (await r.response().catch(() => null))?.status() ?? 0;
+    if (st >= 500) fehlgeschlagen.push({ url: r.url(), grund: `Antwort ${st}` });
+  });
+  page.on("requestfailed", (r) => {
+    if (!daten(r)) return;
+    offen.delete(r);
+    const grund = r.failure()?.errorText ?? "abgebrochen";
+    if (!/BLOCKED_BY_CLIENT/i.test(grund)) fehlgeschlagen.push({ url: r.url(), grund });
+  });
+  const anfragen = () => anfragenBeschreiben({ offen: [...offen.values()], fehler: fehlgeschlagen }, new URL(auftrag.url).host);
 
   const ergebnis = { ok: false, ms: null, status: null, detail: "", gesperrt };
   try {
@@ -326,7 +370,7 @@ async function besuchEinmal(browser, auftrag, einst) {
       let suche = page.getByText(nameMuster(texte[0]));
       for (const t of texte.slice(1)) suche = suche.or(page.getByText(nameMuster(t)));
       await suche.filter({ visible: true }).first().waitFor({ state: "visible", timeout: 15000 })
-        .catch(() => { throw new Error(`Text „${texte.join("“ oder „")}“ nicht sichtbar`); });
+        .catch(() => { throw new Error(`Text „${texte.join("“ oder „")}“ nicht sichtbar – ${anfragen()}`); });
     }
 
     for (const [i, sch] of (auftrag.schritte ?? []).entries()) {
@@ -375,13 +419,15 @@ async function besuchEinmal(browser, auftrag, einst) {
   return ergebnis;
 }
 
+// Bis zu „versuche“ Besuche. Die Pausen wachsen (Standard 5 s, dann 45 s): Am 16. und 21.12.2026 kam die Datenquelle der
+// cutzuu-Vorschau rund eine Minute lang nicht, zwei Versuche im Abstand von 5 s waren beide rot, am Tag darauf alles grün.
 async function besuch(browser, auftrag, einst) {
   let r = await besuchEinmal(browser, auftrag, einst);
-  if (!r.ok && einst.versuche > 1) {
-    const erster = r.detail;
-    await new Promise((w) => setTimeout(w, 5000));
+  const erster = r.detail;
+  for (let n = 2; !r.ok && n <= einst.versuche; n++) {
+    await new Promise((w) => setTimeout(w, einst.pausenMs[n - 2] ?? einst.pausenMs.at(-1) ?? 5000));
     r = await besuchEinmal(browser, auftrag, einst);
-    if (r.ok) r.warnung = `erst im zweiten Versuch grün (vorher: ${kurz(erster, 120)})`;
+    if (r.ok) r.warnung = `erst im ${n}. Versuch grün (vorher: ${kurz(erster, 160)})`;
   }
   return r;
 }
@@ -498,7 +544,7 @@ async function main() {
   const o = argumente(process.argv);
   const konfig = JSON.parse(fs.readFileSync(o.datei, "utf8"));
   konfigPruefen(konfig);
-  const einst = { zertifikatMindestTage: 14, ladezeitWarnungMs: 5000, zeitlimitMs: 30000, versuche: 2, ...konfig.einstellungen };
+  const einst = { zertifikatMindestTage: 14, ladezeitWarnungMs: 5000, zeitlimitMs: 30000, versuche: 3, pausenMs: [5000, 45000], ...konfig.einstellungen };
   const gewaehlt = konfig.seiten.filter((s) => !o.nur || s.name.toLowerCase().includes(o.nur)).map((s) => adresseAufloesen(s));
   if (!gewaehlt.length) throw new Error(`keine Seite passt zu „${o.nur}“`);
   const uebersprungen = gewaehlt.filter((s) => s.fehlt);

@@ -166,3 +166,39 @@ test("Probe-Adresse muss geheim sein", () => {
   assert.throws(() => konfigPruefen(seite("https://abc.supabase.co/functions/v1/probe")), /geheim:NAME/);
   assert.doesNotThrow(() => konfigPruefen(seite("geheim:X_PROBE_URL")));
 });
+
+test("fehlender Text nennt offene und fehlgeschlagene Daten-Anfragen, ohne geheime Adresse", async () => {
+  const { anfragenBeschreiben } = await import("../pruefen.mjs");
+  const jetzt = 100000;
+  const t = anfragenBeschreiben({
+    offen: [{ url: "https://abcxyz.supabase.co/rest/v1/salons?select=*&slug=eq.x", seit: jetzt - 23000 }],
+    fehler: [{ url: "https://geheim-vorschau.example/api/zeiten?tag=1", grund: "net::ERR_TIMED_OUT" }],
+  }, "geheim-vorschau.example", jetzt);
+  assert.match(t, /1 Anfrage ohne Antwort \(supabase\.co \/rest\/v1\/salons seit 23 s\)/);
+  assert.match(t, /1 fehlgeschlagen \(eigene Seite \/api\/zeiten: net::ERR_TIMED_OUT\)/);
+  assert.equal(/abcxyz|geheim-vorschau|select=/.test(t), false, t);
+  assert.equal(anfragenBeschreiben({}, "x.de"), "alle Daten-Anfragen beantwortet");
+});
+
+test("Seite, deren Daten nicht kommen: rot mit Grund im Bericht", async () => {
+  const http = await import("node:http");
+  const { besuchEinmal } = await import("../pruefen.mjs");
+  const server = http.createServer((req, res) => {
+    if (req.url.startsWith("/daten")) return; // antwortet nie
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><p>Lädt …</p><script>fetch("/daten?geheim=1").then(() => document.body.innerHTML = "<h1>Was möchtest du?</h1>")</script>`);
+  });
+  await new Promise((w) => server.listen(0, "127.0.0.1", w));
+  const browser = await chromium.launch();
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/book/x`;
+    const r = await besuchEinmal(browser, { url, ansicht: "handy", text: "Was möchtest du?" }, { zeitlimitMs: 30000 });
+    assert.equal(r.ok, false);
+    assert.match(r.detail, /nicht sichtbar – 1 Anfrage ohne Antwort \(eigene Seite \/daten seit \d+ s\)/);
+    assert.equal(r.detail.includes("geheim=1"), false);
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    server.close();
+  }
+});

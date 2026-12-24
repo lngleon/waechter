@@ -3,7 +3,8 @@
     "zertifikatMindestTage": 14,
     "ladezeitWarnungMs": 5000,
     "zeitlimitMs": 30000,
-    "versuche": 2
+    "versuche": 3,
+    "pausenMs": [5000, 45000]
   },
   "seiten": [
     {

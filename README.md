@@ -26,8 +26,12 @@ Für jede Seite in `seiten.json`:
   da sein (der Knopf wird nie geklickt)
 - auf jeder besuchten Seite: keine Fehler in der Konsole
 
-Schlägt eine Prüfung fehl, versucht der Wächter sie nach 5 Sekunden noch einmal. Erst wenn sie zweimal rot ist, wird
-der Lauf rot. Ladezeiten über 5 Sekunden stehen als Hinweis im Bericht.
+Schlägt eine Prüfung fehl, versucht der Wächter sie nach 5 Sekunden und dann nach weiteren 45 Sekunden noch einmal
+(`versuche` und `pausenMs` in `seiten.json`). Erst wenn sie dreimal rot ist, wird der Lauf rot. Anlass: Am 16. und 21.12.2026
+zeigte die cutzuu-Vorschau rund eine Minute lang nur ihr Ladegerüst, zwei Versuche im Abstand von 5 s waren beide rot, am
+Tag darauf alles grün. Fehlt ein gesuchter Text, nennt der Bericht dazu die Daten-Anfragen, die noch ohne Antwort oder
+fehlgeschlagen sind (fremde Adressen nur mit den letzten zwei Teilen des Hostnamens, Pfade ohne Abfrage). So sieht man,
+ob die Seite selbst hängt oder ihre Datenquelle nicht antwortet. Ladezeiten über 5 Sekunden stehen als Hinweis im Bericht.
 
 Heute geprüft: leonlangdigital.de, www.blumen-lang.de (dazu die Anmeldung im Shop des fremden Anbieters), naillery.com
 (hinter dem Zugangscode: Rechtstexte, Buchungs-Einstieg des Prüfstudios, Konto anlegen) und die cutzuu-Vorschau
